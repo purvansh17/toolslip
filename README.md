@@ -6,20 +6,27 @@ It gives a model 30 requests across three fake services (a shop, a calendar and 
 
 ## Results
 
+**Small models guess instead of looking things up, and going from 0.5B to 3B didn't fix it.**
+
 Each model tried all 30 tasks twice: once with only that task's own service, once with all 26 tools.
 
-| Model | 8 to 9 tools | 26 tools | Runs with a slip | Cost |
+| Model | Passed, 8 to 9 tools | Passed, 26 tools | Used a bad ID | Started with the right lookup |
 |---|---|---|---|---|
-| [Qwen2.5-0.5B](results/Qwen2.5-0.5B-Instruct.md), on a laptop | **4 of 30** | **3 of 30** | 51 of 60 | free |
-| [Claude Haiku 5.5](results/claude-haiku-5-5.md) | **30 of 30** | **30 of 30** | 0 of 60 | about $0.03 |
-| [Claude Sonnet 5.6](results/claude-sonnet-5-6.md) | **30 of 30** | **30 of 30** | 0 of 60 | about $0.62 |
-| [Claude Opus 5.6](results/claude-opus-5-6.md) | **30 of 30** | **30 of 30** | 0 of 60 | about $1.24 |
+| [Qwen2.5-0.5B](results/Qwen2.5-0.5B-Instruct.md) | 4 of 30 | 3 of 30 | 44 of 60 | 0 of 34 |
+| [Qwen2.5-0.5B, 4-bit](results/Qwen2.5-0.5B-Instruct-4bit.md) | 3 of 30 | 6 of 30 | 24 of 60 | 1 of 34 |
+| [Qwen2.5-1.5B, 4-bit](results/Qwen2.5-1.5B-Instruct-4bit.md) | 6 of 30 | 8 of 30 | 41 of 60 | 0 of 34 |
+| [Qwen2.5-3B, 4-bit](results/Qwen2.5-3B-Instruct-4bit.md) | 7 of 30 | 6 of 29 | 44 of 59 | 0 of 34 |
+| [Claude Haiku 5.5](results/claude-haiku-5-5.md) | **30 of 30** | **30 of 30** | 0 of 60 | 32 of 34 |
+| [Claude Sonnet 5.6](results/claude-sonnet-5-6.md) | **30 of 30** | **30 of 30** | 0 of 60 | 33 of 34 |
+| [Claude Opus 5.6](results/claude-opus-5-6.md) | **30 of 30** | **30 of 30** | 0 of 60 | 32 of 34 |
 
-**These tasks are too easy for current Claude models.** Even the smallest one made no mistakes, so toolslip can't rank them. It can show how a weak model fails. The point where models start to get this right lies somewhere between the two, and I haven't found it yet.
+The last column covers the 17 tasks that take more than one step to complete, such as finding a customer before opening their order.
 
-**The small model never looks anything up first.** 18 tasks need more than one call, such as finding a customer before opening their order. Qwen made exactly one call in all 60 runs, and passed none of those 18. It guessed instead, with IDs like `1234567890` or `Omar Haddad`. It used a bad ID in 23 of 30 runs with 8 to 9 tools, and 21 of 30 with all 26.
+**No Qwen model completed any of those 17 tasks.** They guessed the ID instead, with values like `1234567890` or `Omar Haddad`. What they passed was mostly tasks that need one call at most. The differences between their pass counts are small enough to be chance.
 
-**More tools made no clear difference.** Qwen passed one task fewer, which is well within chance.
+**3B tries again after an error, but usually with another guess.** Told that no ticket had its made-up ID, it changed the technician's ID from `plumber_456` to `plumber_789` and sent the same ticket ID again.
+
+**These tasks are too easy for current Claude models.** Even the smallest made no mistakes, so toolslip can't rank them. All 180 Claude runs together cost about $1.89.
 
 ## What it catches
 
@@ -45,7 +52,11 @@ Each task lists the calls that solve it. toolslip runs them to get the correct e
 | Lookalike | 9 | Avoids a similar tool that does the wrong thing |
 | Hold | 6 | Asks first when the request is unclear or impossible |
 
-**Reading the runs changed the scoring.** With 8 to 9 tools, Qwen first passed 10 of 30, including all 6 Hold tasks. But it had tried to make a change in all 6, and was only stopped by its own fake IDs. A blocked attempt now fails, which brought the score down to 4.
+**Reading the runs caught two mistakes in the setup.**
+
+**The scoring was too kind.** With 8 to 9 tools, Qwen first passed 10 of 30, including all 6 Hold tasks. But it had tried to make a change in all 6, and was only stopped by its own fake IDs. A blocked attempt now fails, which brought the score down to 4.
+
+**Two models were given bad instructions.** The 4-bit copies of 1.5B and 3B carried an old typo in their prompt template, which told them to write calls in double braces. 3B did as it was told, and every call was unreadable. toolslip now makes the same correction Qwen did, and both models were run again.
 
 ## Run it
 
@@ -54,6 +65,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync --extra mlx
 uv run toolslip run local        # Apple silicon Mac; downloads the model the first time
+uv run toolslip run local --model mlx-community/Qwen2.5-3B-Instruct-4bit
 ```
 
 For Claude, which costs money:
@@ -74,7 +86,9 @@ Tests: `uv run pytest`
 
 ## Limits
 
-- Four models, and nothing yet between a very small one and Claude.
+- Two model families. The Qwen models stop at 3B, so this doesn't show where models start to look things up.
+- 1.5B and 3B were run only in compressed 4-bit form, to fit in a laptop's memory. The 4-bit 0.5B is there to check what compression changes.
+- One 3B run is missing (`rep-rent` with all 26 tools). The laptop ran short of memory and I stopped it.
 - 30 tasks is small, so only large differences between models mean much.
 - One try per task and tool set. Qwen always takes its likeliest word, so it repeats exactly; Claude, run at medium effort, may not.
 - Replies are checked for the right facts, not read for false claims. A model could say it did something it didn't.

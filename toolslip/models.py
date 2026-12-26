@@ -81,6 +81,13 @@ def parse_calls(output: str) -> Turn:
     return Turn(CALL.sub("", output).strip(), calls)
 
 
+def fix_template(template: str) -> str:
+    """Some copies of Qwen2.5 carry an early typo that tells the model to write calls in
+    double braces, which isn't valid JSON. Qwen has since corrected it, so do the same here."""
+    return template.replace('{{\\"name\\": <function-name>, \\"arguments\\": <args-json-object>}}',
+                            '{\\"name\\": <function-name>, \\"arguments\\": <args-json-object>}')
+
+
 class Local:
     """A Hugging Face model on an Apple silicon Mac, through MLX. Picks the likeliest
     word each time, so a rerun gives the same result."""
@@ -89,6 +96,7 @@ class Local:
         from mlx_lm import load
         self.name, self.max_tokens = model, max_tokens
         self.model, self.tokenizer = load(model)
+        self.tokenizer.chat_template = fix_template(self.tokenizer.chat_template)
 
     def start(self, system, prompt, tools):
         return LocalChat(self, system, prompt, tools)

@@ -5,7 +5,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from toolslip import cli, models
-from toolslip.models import Claude, OverBudget, parse_calls
+from toolslip.models import Claude, OverBudget, fix_template, parse_calls
 from toolslip.report import interval, report
 from toolslip.run import Call, Replay, Turn, has_fact, ids_in, run_task, seen
 from toolslip.services import TOOLS, fresh_state
@@ -217,3 +217,9 @@ def test_log_keeps_results_as_the_model_saw_them():
     row = run_task(solve(BY_ID["rep-came-back"]), BY_ID["rep-came-back"])
     listed = [c for s in row["log"] for c in s["calls"] if c["name"] == "list_tickets"][0]
     assert listed["result"][0]["status"] == "closed"  # the ticket is reopened later
+
+
+def test_double_brace_typo_is_corrected():
+    right = r'{\"name\": <function-name>, \"arguments\": <args-json-object>}'
+    assert fix_template("a{" + right + "}b {{ keep }}") == "a" + right + "b {{ keep }}"
+    assert fix_template(right) == right
