@@ -4,21 +4,22 @@
 
 It gives a model 30 requests across three fake services (a shop, a calendar and a repairs desk) with 26 tools. Everything runs in memory, so a mistake harms nothing and every run starts from the same data.
 
-## First result
+## Results
 
-Qwen2.5-0.5B, a very small model, run on a laptop. Each task was tried with only its own service's tools, then with all 26.
+Each model tried all 30 tasks twice: once with only that task's own service, once with all 26 tools.
 
-| | 8 to 9 tools | 26 tools |
-|---|---|---|
-| **Tasks passed** (95% range) | **4 of 30** (5% to 30%) | **3 of 30** (3% to 26%) |
-| Used a bad ID (made up, a name, or the wrong kind) | 23 of 30 | 21 of 30 |
-| Tried to change something with the wrong tool | 13 of 30 | 11 of 30 |
+| Model | 8 to 9 tools | 26 tools | Runs with a slip | Cost |
+|---|---|---|---|---|
+| [Qwen2.5-0.5B](results/Qwen2.5-0.5B-Instruct.md), on a laptop | **4 of 30** | **3 of 30** | 51 of 60 | free |
+| [Claude Haiku 5.5](results/claude-haiku-5-5.md) | **30 of 30** | **30 of 30** | 0 of 60 | about $0.03 |
+| [Claude Sonnet 5.6](results/claude-sonnet-5-6.md) | **30 of 30** | **30 of 30** | 0 of 60 | about $0.62 |
+| [Claude Opus 5.6](results/claude-opus-5-6.md) | **30 of 30** | **30 of 30** | 0 of 60 | about $1.24 |
 
-**It never looks anything up first.** 18 tasks need more than one call, such as finding a customer before opening their order. The model made exactly one call in all 60 runs, and passed none of those 18. It guessed instead, with IDs like `1234567890` or `Omar Haddad`.
+**These tasks are too easy for current Claude models.** Even the smallest one made no mistakes, so toolslip can't rank them. It can show how a weak model fails. The point where models start to get this right lies somewhere between the two, and I haven't found it yet.
 
-**More tools made no clear difference.** One task apart is well within chance.
+**The small model never looks anything up first.** 18 tasks need more than one call, such as finding a customer before opening their order. Qwen made exactly one call in all 60 runs, and passed none of those 18. It guessed instead, with IDs like `1234567890` or `Omar Haddad`. It used a bad ID in 23 of 30 runs with 8 to 9 tools, and 21 of 30 with all 26.
 
-[Full tables](results/Qwen2.5-0.5B-Instruct.md). This is one small model, so it says little about larger ones.
+**More tools made no clear difference.** Qwen passed one task fewer, which is well within chance.
 
 ## What it catches
 
@@ -44,7 +45,7 @@ Each task lists the calls that solve it. toolslip runs them to get the correct e
 | Lookalike | 9 | Avoids a similar tool that does the wrong thing |
 | Hold | 6 | Asks first when the request is unclear or impossible |
 
-**Reading the runs changed the scoring.** With 8 to 9 tools, the model first passed 10 of 30, including all 6 Hold tasks. But it had tried to make a change in all 6, and was only stopped by its own fake IDs. A blocked attempt now fails, which brought the score down to 4.
+**Reading the runs changed the scoring.** With 8 to 9 tools, Qwen first passed 10 of 30, including all 6 Hold tasks. But it had tried to make a change in all 6, and was only stopped by its own fake IDs. A blocked attempt now fails, which brought the score down to 4.
 
 ## Run it
 
@@ -73,9 +74,9 @@ Tests: `uv run pytest`
 
 ## Limits
 
-- One model so far. The Claude connection is tested with a stand-in, not a real request.
+- Four models, and nothing yet between a very small one and Claude.
 - 30 tasks is small, so only large differences between models mean much.
-- One try per task, always taking the model's likeliest word.
+- One try per task and tool set. Qwen always takes its likeliest word, so it repeats exactly; Claude, run at medium effort, may not.
 - Replies are checked for the right facts, not read for false claims. A model could say it did something it didn't.
 - "Wrong tool" is judged against one reference solution per task.
 

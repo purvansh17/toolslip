@@ -211,3 +211,9 @@ def test_hitting_the_limit_keeps_finished_runs(monkeypatch, tmp_path, capsys):
     assert stop.value.code == 1
     assert len((tmp_path / "claude-x.jsonl").read_text().splitlines()) == 2
     assert "2 finished runs are saved" in capsys.readouterr().err
+
+
+def test_log_keeps_results_as_the_model_saw_them():
+    row = run_task(solve(BY_ID["rep-came-back"]), BY_ID["rep-came-back"])
+    listed = [c for s in row["log"] for c in s["calls"] if c["name"] == "list_tickets"][0]
+    assert listed["result"][0]["status"] == "closed"  # the ticket is reopened later

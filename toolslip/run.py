@@ -163,7 +163,7 @@ def run_task(model, task: Task, full: bool = False) -> dict:
             slips += found
             results.append((c, body, isinstance(result, dict) and "error" in result))
             entry["calls"].append({"name": c.name, "args": c.args, "raw": c.raw,
-                                   "result": result, "slips": found})
+                                   "result": json.loads(body), "slips": found})  # as it was then
         shown = "\n".join([shown, *new_text])
 
     reply = turn.text if stop == "end" else ""
