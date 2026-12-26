@@ -4,7 +4,8 @@ from types import SimpleNamespace as NS
 import pytest
 from jsonschema import Draft202012Validator
 
-from toolslip.models import Claude, parse_calls
+from toolslip import cli, models
+from toolslip.models import Claude, OverBudget, parse_calls
 from toolslip.report import interval, report
 from toolslip.run import Call, Replay, Turn, has_fact, ids_in, run_task, seen
 from toolslip.services import TOOLS, fresh_state
@@ -162,21 +163,28 @@ def test_parse_calls():
 def test_claude_loop_sends_results_back():
     """Checks the request shape with a stand-in client. No request is sent."""
     sent = []
+    usage = NS(input_tokens=1_000_000, output_tokens=100_000, cache_creation_input_tokens=0,
+               cache_read_input_tokens=None)
     replies = iter([
-        NS(stop_reason="tool_use", content=[NS(type="thinking"), NS(type="tool_use", id="t1", name="cancel_order",
+        NS(stop_reason="tool_use", usage=usage, content=[NS(type="thinking"), NS(type="tool_use", id="t1", name="cancel_order",
                                                                  input={"order_id": "ord_58301"})]),
-        NS(stop_reason="end_turn", content=[NS(type="text", text="Cancelled.")])])
+        NS(stop_reason="end_turn", usage=usage, content=[NS(type="text", text="Cancelled.")])])
 
     def create(**kw):
         sent.append({**kw, "messages": list(kw["messages"])})
         return next(replies)
 
     model = Claude.__new__(Claude)
-    model.client, model.model, model.effort = NS(messages=NS(create=create)), "m", "medium"
+    model.client, model.model, model.effort = NS(messages=NS(create=create)), "claude-opus-5-6", "medium"
+    model.spent, model.budget = 0.0, 12.0
     assert run_task(model, BY_ID["shop-cancel"])["passed"]
     result = sent[1]["messages"][2]["content"][0]
     assert result["tool_use_id"] == "t1" and result["is_error"] is False
     assert len(sent[1]["messages"][1]["content"]) == 2  # thinking is passed back too
+    assert model.spent == pytest.approx(12.0)  # two replies at $4 of input and $2 of output
+    with pytest.raises(OverBudget):
+        run_task(model, BY_ID["shop-cancel"])
+    assert len(sent) == 2  # nothing more was sent
 
 
 def test_report_counts():
@@ -184,3 +192,22 @@ def test_report_counts():
     text = report(rows, "script")
     assert text.count("**30 of 30**") == 2 and f"{len(TOOLS)} tools" in text
     assert interval(0, 30)[0] == 0 and 0.10 < interval(0, 30)[1] < 0.13
+
+
+def test_hitting_the_limit_keeps_finished_runs(monkeypatch, tmp_path, capsys):
+    done = []
+
+    def fake_run(model, task, full):
+        if len(done) == 2:
+            raise OverBudget("Stopped at the $1.00 limit.")
+        done.append(task.id)
+        return {"task": task.id, "outcome": "pass", "slips": []}
+
+    monkeypatch.setattr(models, "Claude", lambda **kw: NS(name="claude-x (medium effort)", spent=1.0))
+    monkeypatch.setattr(cli, "run_task", fake_run)
+    monkeypatch.setattr("sys.argv", ["toolslip", "run", "claude", "--budget", "1", "--out", str(tmp_path)])
+    with pytest.raises(SystemExit) as stop:
+        cli.main()
+    assert stop.value.code == 1
+    assert len((tmp_path / "claude-x.jsonl").read_text().splitlines()) == 2
+    assert "2 finished runs are saved" in capsys.readouterr().err

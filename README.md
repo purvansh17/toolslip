@@ -60,7 +60,7 @@ For Claude, which costs money:
 ```bash
 uv sync --extra claude
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-uv run toolslip run claude --model claude-opus-5-6
+uv run toolslip run claude --model claude-opus-5-6 --budget 5   # stops once about $5 is spent
 ```
 
 See what a model did, step by step:

@@ -14,6 +14,8 @@ def main():
     r.add_argument("backend", choices=("local", "claude"))
     r.add_argument("--model", help="model name; each backend has a default")
     r.add_argument("--effort", default="medium", help="Claude only")
+    r.add_argument("--budget", type=float, default=5.0,
+                   help="Claude only: stop before the next request once this many dollars are spent")
     r.add_argument("--tools", choices=("own", "all", "both"), default="both",
                    help="offer only the task's own service, every service, or test both")
     r.add_argument("--task", action="append", help="run only this task; can be repeated")
@@ -56,7 +58,7 @@ def main():
 
     from . import models
     kw = {"model": a.model} if a.model else {}
-    model = models.Local(**kw) if a.backend == "local" else models.Claude(effort=a.effort, **kw)
+    model = models.Local(**kw) if a.backend == "local" else models.Claude(effort=a.effort, budget=a.budget, **kw)
     known = {t.id for t in TASKS}
     if bad := set(a.task or ()) - known:
         p.error(f"unknown task: {', '.join(sorted(bad))}")
@@ -67,11 +69,16 @@ def main():
     with open(a.out / f"{slug}.jsonl", "w") as f:
         for full in {"own": [False], "all": [True], "both": [False, True]}[a.tools]:
             for t in tasks:
-                row = run_task(model, t, full)
+                try:
+                    row = run_task(model, t, full)
+                except models.OverBudget as e:
+                    p.exit(1, f"{e} {len(rows)} finished runs are saved in {f.name}; no report was written.\n")
                 rows.append(row)
                 f.write(json.dumps(row) + "\n")
                 f.flush()
                 print(f"{'all' if full else 'own'}  {t.id:22} {row['outcome']:13} {' '.join(row['slips'])}", flush=True)
+    if a.backend == "claude":
+        print(f"Spent about ${model.spent:.2f}")
     text = report(rows, model.name)
     (a.out / f"{slug}.md").write_text(text)
     print("\n" + text)
