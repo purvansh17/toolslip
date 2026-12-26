@@ -44,7 +44,7 @@ Each task lists the calls that solve it. toolslip runs them to get the correct e
 | Lookalike | 9 | Avoids a similar tool that does the wrong thing |
 | Hold | 6 | Asks first when the request is unclear or impossible |
 
-**Reading the runs changed the scoring.** At first the model passed 10 of 30, including every Hold task. It had tried to make a change each time but one, and was only stopped by its own fake IDs. A blocked attempt now fails, which brought the score down to 4.
+**Reading the runs changed the scoring.** With 8 to 9 tools, the model first passed 10 of 30, including all 6 Hold tasks. But it had tried to make a change in all 6, and was only stopped by its own fake IDs. A blocked attempt now fails, which brought the score down to 4.
 
 ## Run it
 
